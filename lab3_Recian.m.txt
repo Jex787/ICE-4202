@@ -1,0 +1,60 @@
+clc; clear;
+
+% ── Parameters ──────────────────────────────────────────
+E  = 0:2:10;       % Eb/N0 values in dB: [0,2,4,6,8,10]
+SF = 8;            % Spreading Factor
+N  = 2000;         % Number of bits per block
+K  = 5;            % Rician K-factor (LOS strength)
+
+% ── Setup ───────────────────────────────────────────────
+t = poly2trellis(3,[7 5]);       % Same trellis as before
+c = 2*randi([0 1],1,SF) - 1;    % Random PN code: {-1,+1}
+
+% ── Main Loop ───────────────────────────────────────────
+for k = 1:length(E)
+    e1=0; e2=0; T=0;    % e1=AWGN errors, e2=Rician errors
+
+    while T < 2e5
+
+        % Step 1: Generate bits, encode, modulate, spread
+        b  = randi([0 1], 1, N);
+        x  = convenc(b, t);
+        s  = 1 - 2*x;
+        tx = repelem(s,SF) .* repmat(c,1,length(s)) / sqrt(SF);
+
+        % Step 2: Generate complex noise
+        n  = (randn(size(tx)) + 1j*randn(size(tx))) ...
+            / sqrt(10^(E(k)/10));
+
+        % Step 3: Generate Rician fading coefficient (scalar)
+        h  = sqrt(K/(K+1)) + ...
+            sqrt(1/(2*(K+1))) * (randn + 1j*randn);
+
+        % ── AWGN Path ───────────────────────────────────
+        % Step 4a: Add noise, despread, decode
+        y1 = sum(reshape(real(tx+n), SF, [])' .* c, 2)';
+        d1 = vitdec(y1<0, t, 15, 'trunc', 'hard');
+        e1 = e1 + sum(b ~= d1(1:N));
+
+        % ── Rician Path ─────────────────────────────────
+        % Step 4b: Apply Rician fading, add noise, despread, decode
+        y2 = sum(reshape(real(h*tx+n), SF, [])' .* c, 2)';
+        d2 = vitdec(y2<0, t, 15, 'trunc', 'hard');
+        e2 = e2 + sum(b ~= d2(1:N));
+
+        T = T + N;
+    end
+
+    B1(k) = e1/T;    % AWGN BER
+    B2(k) = e2/T;    % Rician BER
+
+    % ── Print to command window ──────────────────────────
+    fprintf('Eb/N0 = %2d dB | AWGN BER = %.5f | Rician BER = %.5f\n', ...
+        E(k), B1(k), B2(k));
+end
+
+% ── Plot ────────────────────────────────────────────────
+semilogy(E,B1,'o-', E,B2,'s-'); grid on;
+legend('AWGN','Rician');
+xlabel('Eb/N0 (dB)'); ylabel('BER');
+title('DS-CDMA');

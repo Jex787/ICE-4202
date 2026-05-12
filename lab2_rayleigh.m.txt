@@ -1,0 +1,60 @@
+clc; clear;
+
+% ── Parameters ──────────────────────────────────────────
+E  = 0:2:10;       % Eb/N0 values in dB: [0,2,4,6,8,10]
+N  = 2000;         % Number of bits per block
+SF = 8;            % Spreading Factor
+R  = 0.5;          % Code rate (1/2)
+
+% ── Setup ───────────────────────────────────────────────
+t = poly2trellis(3,[7 5]);       % Same trellis as Lab-01
+c = 2*randi([0 1],1,SF) - 1;    % Random PN code: {-1,+1}
+
+% ── Main Loop ───────────────────────────────────────────
+for k = 1:length(E)
+    a=0; r=0; T=0;               % a=AWGN errors, r=Rayleigh errors
+
+    while T < 2e5                % Run until 200,000 bits
+
+        % Step 1: Generate bits and encode
+        b  = randi([0 1], 1, N);
+        s  = 1 - 2*convenc(b,t);          % Encode + BPSK in one line
+
+        % Step 2: Spread
+        tx = repelem(s,SF) .* repmat(c,1,length(s)) / sqrt(SF);
+
+        % Step 3: Generate complex AWGN noise
+        n  = (randn(size(tx)) + 1j*randn(size(tx))) ...
+              / sqrt(2*R*10^(E(k)/10));
+
+        % ── AWGN Path ───────────────────────────────────
+        % Step 4a: Add noise, take real part, despread
+        y  = sum(reshape(real(tx+n), SF, [])' .* c, 2)';
+        % Step 5a: Viterbi decode, count errors
+        d  = vitdec(y<0, t, 15, 'trunc', 'hard');
+        a  = a + sum(b ~= d(1:N));
+
+        % ── Rayleigh Path ───────────────────────────────
+        % Step 4b: Generate Rayleigh fading coefficient
+        h  = (randn(size(tx)) + 1j*randn(size(tx))) / sqrt(2);
+        % Step 5b: Apply fading, equalize by dividing by h
+        y  = sum(reshape(real((h.*tx + n)./h), SF, [])' .* c, 2)';
+        % Step 6b: Viterbi decode, count errors
+        d  = vitdec(y<0, t, 15, 'trunc', 'hard');
+        r  = r + sum(b ~= d(1:N));
+
+        T = T + N;
+    end
+
+    A(k) = a/T;    % AWGN BER
+    B(k) = r/T;    % Rayleigh BER
+end
+% ── Print to command window ──────────────────────────
+fprintf('Eb/N0 = %2d dB | AWGN BER = %.5f | Rayleigh BER = %.5f\n', ...
+    E(k), A(k), B(k));
+
+% ── Plot ────────────────────────────────────────────────
+semilogy(E,A,'o-', E,B,'s-'); grid on;
+legend('AWGN','Rayleigh');
+xlabel('Eb/N0 (dB)'); ylabel('BER');
+title('DS-CDMA');

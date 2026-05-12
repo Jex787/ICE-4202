@@ -1,0 +1,64 @@
+clc;
+clear;
+
+E = 0:2:10;          % Eb/N0 values in dB
+SF = 8;              % Spreading Factor
+R = 0.5;             % Code rate
+N = 2e3;             % Number of bits
+
+t = poly2trellis(3,[7 5]);   % Trellis structure
+
+% PN spreading code
+c = 2*randi([0 1],1,SF)-1;
+
+for k = 1:length(E)
+
+    e = 0;           % Total error bits
+    T = 0;           % Total transmitted bits
+
+    while e < 200 && T < 2e5
+
+        % Generate random bits
+        b = randi([0 1],1,N);
+
+        % Convolutional encoding
+        x = convenc(b,t);
+
+        % BPSK mapping
+        s = 1 - 2*x;
+
+        % Spreading operation
+        tx = repelem(s,SF) .* repmat(c,1,length(s)) / sqrt(SF);
+
+        % AWGN channel
+        rx = tx + randn(size(tx)) / sqrt(2*R*10^(E(k)/10));
+
+        % Despreading
+        y = sum(reshape(rx,SF,[])'.*c,2)' / sqrt(SF);
+
+        % Viterbi decoding
+        d = vitdec(y < 0,t,15,'trunc','hard');
+
+        % Count errors
+        e = e + sum(b ~= d(1:N));
+
+        % Count total bits
+        T = T + N;
+
+    end
+
+    % BER calculation
+    B(k) = e / T;
+    
+    % Show result in command window
+    fprintf('Eb/N0 = %d dB, BER = %e\n', E(k), B(k));
+
+end
+
+% BER Plot
+semilogy(E,B,'o-');
+grid on;
+
+xlabel('Eb/N0');
+ylabel('BER');
+title('DS-CDMA in AWGN Channel');

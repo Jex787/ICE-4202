@@ -1,0 +1,46 @@
+clc;
+clear;
+
+% ---------------- STEP 1: Generate Random Bits ----------------
+N = 100;
+
+bits = randi([0 1], 1, N);
+
+% ---------------- STEP 2: Convolutional Encoder ----------------
+t = poly2trellis(3, [7 5]);
+
+c = convenc(bits, t);
+
+% ---------------- STEP 3: Block Interleaving ----------------
+x = reshape(c, 20, 10)';
+
+x = x(:)';
+
+% ---------------- STEP 4: QPSK Modulation ----------------
+s = (1 - 2*x(1:2:end)) + 1j*(1 - 2*x(2:2:end));
+
+% ---------------- STEP 5: Plot Waveforms ----------------
+figure;
+
+subplot(3,1,1);
+stem(bits, 'filled');
+title('Input Bits');
+
+subplot(3,1,2);
+stem(x, 'filled');
+title('FEC + Interleaved Bits');
+
+subplot(3,1,3);
+
+plot(real(s), 'b', 'LineWidth', 1.2);
+hold on;
+
+plot(imag(s), 'r', 'LineWidth', 1.2);
+
+title('QPSK Baseband Waveform');
+
+legend('I (In-phase)', 'Q (Quadrature)');
+
+grid on;
+
+ylim([-1.2 1.2]);
